@@ -103,8 +103,11 @@ export function dayDate(quarter, n) {
 
 export function todayDayN(quarter) {
   if (!quarter) return 0
-  const now = new Date()
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  // Use Nairobi EAT (UTC+3) for "today" to avoid midnight rollover issues
+  const EAT_OFFSET_MS = 3 * 60 * 60 * 1000
+  const eatNow = new Date(Date.now() + EAT_OFFSET_MS)
+  const todayIso = eatNow.toISOString().slice(0, 10) // YYYY-MM-DD in EAT
+  const todayUtc = new Date(todayIso + 'T00:00:00Z').getTime()
   const startUtc = parseDate(quarter.start_date).getTime()
   const n = Math.round((todayUtc - startUtc) / 86400000) + 1
   const days = totalDays(quarter)
@@ -134,15 +137,15 @@ export function quarterPhase(quarter, n) {
 }
 
 export function fmtDate(d) {
-  return parseDate(d).toLocaleDateString('en-GB', {
-    timeZone: 'UTC',
+  return parseDate(d).toLocaleDateString('en-KE', {
+    timeZone: 'Africa/Nairobi',
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
   })
 }
 
 export function fmtShort(d) {
-  return parseDate(d).toLocaleDateString('en-GB', {
-    timeZone: 'UTC',
+  return parseDate(d).toLocaleDateString('en-KE', {
+    timeZone: 'Africa/Nairobi',
     day: 'numeric', month: 'short'
   })
 }

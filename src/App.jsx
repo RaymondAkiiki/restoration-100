@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import { fetchActiveQuarter, fetchQuarters, fetchQuarterById, fetchStats } from './lib/db.js'
-import { todayDayN, totalDays } from './lib/constants.js'
+import { fetchActiveQuarter, fetchQuarters, fetchQuarterById, fetchStats, createNextQuarter, upsertQuarterReview, fetchQuarterReview } from './lib/db.js'
+import { todayDayN, totalDays, isoDate, parseDate } from './lib/constants.js'
 import Nav from './components/Nav.jsx'
 import DayPage from './components/DayPage.jsx'
 import CalPage from './components/CalPage.jsx'
@@ -18,6 +18,7 @@ export default function App() {
   const [quarters, setQuarters] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [startingNext, setStartingNext] = useState(false)
 
   const loadStats = useCallback((quarterId = quarter?.id) => {
     if (!quarterId) return
@@ -100,6 +101,30 @@ export default function App() {
     refreshQuarters()
   }
 
+  // Detect if the active quarter's end_date has passed (using EAT UTC+3)
+  const EAT_OFFSET_MS = 3 * 60 * 60 * 1000
+  const todayEAT = new Date(Date.now() + EAT_OFFSET_MS).toISOString().slice(0, 10)
+  const isExpired = quarter && quarter.status === 'active' &&
+    quarter.end_date && quarter.end_date.slice(0, 10) < todayEAT
+
+  async function handleStartNextQuarter() {
+    if (!quarter) return
+    setStartingNext(true)
+    try {
+      // Auto-save a minimal review if none exists (user can fill it in later via Targets)
+      const review = await fetchQuarterReview(quarter)
+      const next = await createNextQuarter(quarter, {
+        next_theme: review?.next_theme || '',
+        rolloverGoalIds: [], // starts fresh with default goals; user can customise in Targets
+      })
+      handleQuarterChanged(next)
+    } catch (err) {
+      setError('Failed to start next quarter: ' + err.message)
+    } finally {
+      setStartingNext(false)
+    }
+  }
+
   const effectiveRole = quarter.status === 'archived' ? 'archived' : role
 
   return (
@@ -115,6 +140,43 @@ export default function App() {
           quarters={quarters}
           onSelectQuarter={handleSelectQuarter}
         />
+
+        {/* Expired quarter banner — shown when active quarter's end_date has passed */}
+        {isExpired && (
+          <div style={{
+            background: '#1a0a00',
+            border: '2px solid #ff6600',
+            padding: '12px 16px',
+            marginBottom: 16,
+            fontSize: 12,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 12,
+          }}>
+            <div>
+              <strong style={{ color: '#ff6600' }}>⚡ {quarter.label} has ended.</strong>
+              <span style={{ marginLeft: 8, color: 'var(--muted)' }}>
+                You are {Math.round((new Date(todayEAT) - new Date(quarter.end_date)) / 86400000)} days into the new quarter. Archive Q3 and start fresh.
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+              <button
+                style={{ background: '#ff6600', color: '#000', border: 'none', padding: '6px 14px', fontWeight: 'bold', cursor: startingNext ? 'not-allowed' : 'pointer' }}
+                disabled={startingNext}
+                onClick={handleStartNextQuarter}
+              >
+                {startingNext ? 'Starting…' : '→ Start Next Quarter'}
+              </button>
+              <button
+                className="sm"
+                onClick={() => setView('targets')}
+              >
+                Review First
+              </button>
+            </div>
+          </div>
+        )}
 
         {quarter.status === 'archived' && (
           <div style={{

@@ -7,6 +7,30 @@ export function createBot() {
   const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN
   const CHAT_ID = process.env.TELEGRAM_CHAT_ID ? Number(process.env.TELEGRAM_CHAT_ID) : 6824870531
 
+  // Nairobi / East Africa Time = UTC+3 (no DST)
+  const EAT_OFFSET_MS = 3 * 60 * 60 * 1000
+
+  /** Returns current time as a Date object pinned to EAT */
+  function nowEAT() {
+    return new Date(Date.now() + EAT_OFFSET_MS)
+  }
+
+  /** Formats a UTC Date for display in EAT (HH:MM) */
+  function fmtTimeEAT(date) {
+    return date.toLocaleTimeString('en-KE', {
+      timeZone: 'Africa/Nairobi',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+  }
+
+  /** Returns today's YYYY-MM-DD date string in EAT */
+  function todayISOinEAT() {
+    return new Date(Date.now() + EAT_OFFSET_MS).toISOString().slice(0, 10)
+  }
+
+
   if (!BOT_TOKEN) {
     throw new Error('TELEGRAM_BOT_TOKEN is missing in environment variables')
   }
@@ -184,7 +208,7 @@ export function createBot() {
       return ctx.reply('Please provide both a time and a task description.\nExample: `/remind 45m follow up on proposal`', { parse_mode: 'Markdown' })
     }
 
-    let remindDate = new Date()
+    let remindDate
 
     if (timeSpec.endsWith('m')) {
       const mins = parseInt(timeSpec.slice(0, -1), 10)
@@ -197,12 +221,19 @@ export function createBot() {
     } else if (timeSpec.includes(':')) {
       const [h, m] = timeSpec.split(':').map(Number)
       if (isNaN(h) || isNaN(m)) return ctx.reply('Invalid time format. Example: 14:30')
-      remindDate.setHours(h, m, 0, 0)
+      // Build a Date at today's HH:MM in EAT, then convert back to UTC
+      const eatNow = nowEAT()
+      const eatToday = eatNow.toISOString().slice(0, 10) // YYYY-MM-DD in EAT
+      const hh = String(h).padStart(2, '0')
+      const mm = String(m).padStart(2, '0')
+      // EAT ISO string = YYYY-MM-DDTHH:MM+03:00
+      remindDate = new Date(`${eatToday}T${hh}:${mm}:00+03:00`)
+      // If the time has already passed in EAT today, schedule for tomorrow
       if (remindDate.getTime() <= Date.now()) {
-        remindDate.setDate(remindDate.getDate() + 1)
+        remindDate = new Date(remindDate.getTime() + 86400000)
       }
     } else {
-      return ctx.reply('Unrecognized time. Use format like `30m`, `2h`, or `16:00`.', { parse_mode: 'Markdown' })
+      return ctx.reply('Unrecognized time. Use format like `30m`, `2h`, or `16:00` (Nairobi time).', { parse_mode: 'Markdown' })
     }
 
     try {
@@ -222,7 +253,7 @@ export function createBot() {
 
       if (error) throw error
 
-      await ctx.reply(`⏰ Reminder scheduled for *${remindDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}*:\n*${title}*`, { parse_mode: 'Markdown' })
+      await ctx.reply(`⏰ Reminder set for *${fmtTimeEAT(remindDate)} EAT*:\n*${title}*`, { parse_mode: 'Markdown' })
     } catch (err) {
       await ctx.reply(formatSupabaseError(err))
     }
@@ -233,9 +264,13 @@ export function createBot() {
       const quarter = await getActiveQuarter()
       if (!quarter) return ctx.reply('No active quarter found.')
 
-      const start = new Date(quarter.start_date)
-      const now = new Date()
-      const todayN = Math.floor((now - start) / 86400000) + 1
+      // Compute today's day number using EAT date (UTC+3)
+      const todayEAT = todayISOinEAT() // YYYY-MM-DD in Nairobi time
+      const startIso = quarter.start_date.slice(0, 10)
+      const msPerDay = 86400000
+      const startMs = new Date(startIso + 'T00:00:00+03:00').getTime()
+      const nowMs = new Date(todayEAT + 'T00:00:00+03:00').getTime()
+      const todayN = Math.floor((nowMs - startMs) / msPerDay) + 1
 
       const { data: day } = await supabase
         .from('days')
