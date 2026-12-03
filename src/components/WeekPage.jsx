@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import { fetchAllWeeks, fetchWeek, fetchWeekDaysSummary, upsertWeek } from '../lib/db.js'
-import { BIZ_FIELDS, fmtShort, dayDate, todayDayN, totalDays, weekForDay, weekRange } from '../lib/constants.js'
+import { fetchAllWeeks, fetchTasks, fetchWeek, fetchWeekDaysSummary, upsertWeek } from '../lib/db.js'
+import { BIZ_FIELDS, TASK_URGENCIES, fmtShort, fmtTimestampEAT, dayDate, todayDayN, totalDays, weekForDay, weekRange } from '../lib/constants.js'
 import Sec from './Sec.jsx'
 import s from './WeekPage.module.css'
 
@@ -11,9 +11,11 @@ export default function WeekPage({ quarter, role }) {
   const [w, setW] = useState(weekForDay(tn))
   const [week, setWeek] = useState(null)
   const [weekDays, setWeekDays] = useState([])
+  const [pendingTasks, setPendingTasks] = useState([])
   const [allW, setAllW] = useState([])
   const [saving, setSaving] = useState(false)
   const [status, setStatus] = useState('')
+  const [copied, setCopied] = useState(false)
   const [dirty, setDirty] = useState(false)
 
   const own = role === 'owner'
@@ -21,6 +23,12 @@ export default function WeekPage({ quarter, role }) {
 
   useEffect(() => {
     fetchAllWeeks(quarter.id).then(rows => setAllW(rows))
+    fetchTasks(quarter.id).then(rows => {
+      const active = (rows || []).filter(t => t.status === 'pending' || t.status === 'in_progress')
+      const order = { urgent: 0, high: 1, medium: 2, low: 3 }
+      active.sort((a, b) => (order[a.urgency] ?? 2) - (order[b.urgency] ?? 2))
+      setPendingTasks(active)
+    }).catch(() => {})
   }, [quarter.id])
 
   useEffect(() => {
@@ -116,6 +124,63 @@ export default function WeekPage({ quarter, role }) {
   const salesCount = countChecks('sales')
   const moneyCount = countChecks('money')
   const deepCount = countChecks('deep')
+
+  function buildWeeklySnapshot() {
+    if (!week) return ''
+    const lines = [
+      `WEEKLY SNAPSHOT — ${quarter.label} | Week ${w} (${fmtShort(dayDate(quarter, startDay))} - ${fmtShort(dayDate(quarter, endDay))})`,
+      '',
+      `Daily Checks (${weekDays.length}/7 days logged): Body ${bodyCount}/7 | Sales ${salesCount}/7 | Money ${moneyCount}/7 | Deep Work ${deepCount}/7`,
+    ]
+
+    const filledMetrics = BIZ_FIELDS
+      .map(f => [f.label, week.biz_metrics?.[f.key]])
+      .filter(([, val]) => String(val ?? '').trim() !== '')
+    if (filledMetrics.length > 0) {
+      lines.push('', 'Scoreboard:')
+      filledMetrics.forEach(([label, val]) => lines.push(`- ${label}: ${val}`))
+    }
+
+    if (week.kept_word) lines.push('', `Kept Word: ${week.kept_word}`)
+    if (week.broke_word) lines.push(`Broke Word: ${week.broke_word}`)
+    if (week.pattern) lines.push(`Pattern: ${week.pattern}`)
+
+    const nextPriorities = (week.next3 || []).map(x => String(x || '').trim()).filter(Boolean)
+    if (nextPriorities.length > 0) {
+      lines.push('', 'Next Week Top 3:')
+      nextPriorities.forEach((p, idx) => lines.push(`${idx + 1}. ${p}`))
+    }
+
+    lines.push('', `PENDING TO-DO LIST (${pendingTasks.length}):`)
+    if (pendingTasks.length === 0) {
+      lines.push('- No pending to-do items.')
+    } else {
+      pendingTasks.forEach((t, idx) => {
+        const u = TASK_URGENCIES.find(x => x.key === t.urgency)?.label || t.urgency || 'Medium'
+        const extras = []
+        if (t.is_repeating) extras.push('Repeating')
+        if (t.delegate_to) extras.push(`Delegate: ${t.delegate_to}`)
+        if (t.due_date) extras.push(`Due: ${t.due_date}`)
+        if (t.created_at) extras.push(`Created: ${fmtTimestampEAT(t.created_at)}`)
+        const suffix = extras.length > 0 ? ` (${extras.join(' | ')})` : ''
+        lines.push(`${idx + 1}. [${u.toUpperCase()}] ${t.title}${suffix}`)
+      })
+    }
+
+    return lines.join('\n')
+  }
+
+  async function handleCopySnapshot() {
+    const text = buildWeeklySnapshot()
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   return (
     <div>
@@ -230,6 +295,16 @@ export default function WeekPage({ quarter, role }) {
               {status.startsWith('error') && <span className={s.err}>{status}</span>}
             </div>
           )}
+
+          <Sec title={`Weekly Snapshot (with ${pendingTasks.length} Pending To-Dos)`}>
+            <div className={s.snapshotActions}>
+              <button type="button" className="sm inv" onClick={handleCopySnapshot}>
+                {copied ? 'Copied!' : 'Copy Snapshot'}
+              </button>
+              <span className={s.hint}>Includes weekly review &amp; all pending to-do items at the end.</span>
+            </div>
+            <pre className={s.snapshotPre}>{buildWeeklySnapshot()}</pre>
+          </Sec>
         </>
       )}
 

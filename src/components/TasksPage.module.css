@@ -70,13 +70,88 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   align-items: center;
+}
+
+.filterRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.filterGroup {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.filterLabel {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  margin-right: 4px;
 }
 
 .filterBtn {
   padding: 4px 10px;
   font-size: 10px;
+}
+
+.quickAddExtras {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.delegateInput {
+  flex: 1 1 180px;
+  max-width: 240px;
+  font-size: 12px;
+}
+
+.checkInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.repeatTag {
+  background: #2a1800;
+  border: 1px solid #d97706;
+  color: #f59e0b;
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.delegateTag {
+  background: var(--surface);
+  border: 1px solid var(--border-d);
+  color: var(--fg);
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.tsTag {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.taskEditGrid {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 6px;
 }
 
 .taskList {

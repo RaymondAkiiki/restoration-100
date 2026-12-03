@@ -58,13 +58,23 @@ export default function Nav({
           <div className={s.roleLabel}>View</div>
           <div className={s.roleBtns}>
             <button
-              className={role === 'owner' ? 'inv sm' : 'sm'}
-              onClick={() => setRole('owner')}
+              className={view !== 'tasks' && role === 'owner' ? 'inv sm' : 'sm'}
+              onClick={() => {
+                setRole('owner')
+                if (view === 'tasks') setView('today')
+              }}
             >Owner</button>
             <button
-              className={role === 'partner' ? 'inv sm' : 'sm'}
-              onClick={() => setRole('partner')}
+              className={view !== 'tasks' && role === 'partner' ? 'inv sm' : 'sm'}
+              onClick={() => {
+                setRole('partner')
+                if (view === 'tasks') setView('today')
+              }}
             >Partner</button>
+            <button
+              className={view === 'tasks' ? 'inv sm' : 'sm'}
+              onClick={() => setView('tasks')}
+            >To-Do</button>
           </div>
         </div>
       </div>

@@ -208,3 +208,53 @@ export function dayChecks(day) {
   if (!day?.checks) return 0
   return CHECKS.filter(c => day.checks[c.key]).length
 }
+
+const EAT_OFFSET_MS = 3 * 60 * 60 * 1000
+
+export function eatDateKey(ts) {
+  if (!ts) return ''
+  const ms = new Date(ts).getTime()
+  if (Number.isNaN(ms)) return ''
+  return new Date(ms + EAT_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+export function fmtTimestampEAT(ts) {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('en-KE', {
+    timeZone: 'Africa/Nairobi',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+export function matchesTimeframe(ts, timeframe) {
+  if (!timeframe || timeframe === 'all') return true
+  const key = eatDateKey(ts)
+  if (!key) return false
+  const nowEAT = new Date(Date.now() + EAT_OFFSET_MS)
+  const todayKey = nowEAT.toISOString().slice(0, 10)
+
+  if (timeframe === 'day') {
+    return key === todayKey
+  }
+  if (timeframe === 'month') {
+    return key.slice(0, 7) === todayKey.slice(0, 7)
+  }
+  if (timeframe === 'week') {
+    const todayDate = new Date(todayKey + 'T00:00:00Z')
+    const dayOfWeek = (todayDate.getUTCDay() + 6) % 7 // Monday = 0, Sunday = 6
+    const weekStart = new Date(todayDate)
+    weekStart.setUTCDate(todayDate.getUTCDate() - dayOfWeek)
+    const weekEnd = new Date(weekStart)
+    weekEnd.setUTCDate(weekStart.getUTCDate() + 6)
+    const startKey = weekStart.toISOString().slice(0, 10)
+    const endKey = weekEnd.toISOString().slice(0, 10)
+    return key >= startKey && key <= endKey
+  }
+  return true
+}

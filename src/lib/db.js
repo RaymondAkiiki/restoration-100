@@ -381,6 +381,7 @@ export async function fetchTasks(quarterId = null, filter = {}) {
 }
 
 export async function upsertTask(task) {
+  const isCompleted = task.status === 'completed'
   const payload = {
     quarter_id: task.quarter_id || null,
     title: task.title,
@@ -391,6 +392,9 @@ export async function upsertTask(task) {
     remind_at: task.remind_at || null,
     reminder_sent: task.reminder_sent ?? false,
     notes: task.notes || '',
+    completed_at: isCompleted ? (task.completed_at || new Date().toISOString()) : null,
+    delegate_to: task.delegate_to || '',
+    is_repeating: Boolean(task.is_repeating),
   }
   const query = task.id
     ? supabase.from('tasks').update(payload).eq('id', task.id)

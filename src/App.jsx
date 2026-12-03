@@ -214,7 +214,7 @@ export default function App() {
         )}
 
         {view === 'tasks' && (
-          <TasksPage quarter={quarter} />
+          <TasksPage quarter={quarter} readOnly={quarter.status === 'archived'} />
         )}
 
         {view === 'calendar' && (
