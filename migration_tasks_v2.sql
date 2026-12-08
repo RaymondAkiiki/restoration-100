@@ -11,3 +11,5 @@ alter table public.tasks
 
 create index if not exists idx_tasks_created_at on public.tasks (created_at desc);
 create index if not exists idx_tasks_status on public.tasks (status);
+
+notify pgrst, 'reload schema';

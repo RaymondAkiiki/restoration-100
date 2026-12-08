@@ -382,7 +382,7 @@ export async function fetchTasks(quarterId = null, filter = {}) {
 
 export async function upsertTask(task) {
   const isCompleted = task.status === 'completed'
-  const payload = {
+  const basePayload = {
     quarter_id: task.quarter_id || null,
     title: task.title,
     urgency: task.urgency || 'medium',
@@ -392,15 +392,27 @@ export async function upsertTask(task) {
     remind_at: task.remind_at || null,
     reminder_sent: task.reminder_sent ?? false,
     notes: task.notes || '',
+  }
+  const v2Payload = {
+    ...basePayload,
     completed_at: isCompleted ? (task.completed_at || new Date().toISOString()) : null,
     delegate_to: task.delegate_to || '',
     is_repeating: Boolean(task.is_repeating),
   }
-  const query = task.id
-    ? supabase.from('tasks').update(payload).eq('id', task.id)
-    : supabase.from('tasks').insert(payload)
 
-  const { data, error } = await query.select().single()
+  const run = async (payload) => {
+    const query = task.id
+      ? supabase.from('tasks').update(payload).eq('id', task.id)
+      : supabase.from('tasks').insert(payload)
+    return query.select().single()
+  }
+
+  let { data, error } = await run(v2Payload)
+  if (error && (error.code === 'PGRST204' || String(error.message || '').includes('schema cache'))) {
+    const fallback = await run(basePayload)
+    data = fallback.data
+    error = fallback.error
+  }
   if (error) throw error
   return data
 }
